@@ -1429,3 +1429,42 @@ $65M remaining); zero console errors.
 single-fetch returned the OLD 56,680 B app.js while the stability loop
 was already serving 64,971 B. Poll until the byte count EQUALS the git
 blob's, then re-fetch before grepping.)
+
+## 2026-12-24 — M16: the casualty model brought up to the desktop
+
+The web had been frozen at the desktop's July model. Terrain, town, damage
+and physics had not moved; the casualty and warning rules had.
+
+- Shipped (all ported from the desktop, which is canonical):
+  - WALKING 1.2 -> 1.0 m/s, OFF-ROAD 0.5 -> 0.6, SIRENS 30 -> 300 s after
+    the quake. The evidence for each is in the desktop repo's
+    calibration/EVAC_SOURCES.md.
+  - WHICHEVER CUE LANDS FIRST: a warned town acts on the sirens or the
+    shaking, not always the sirens. Without this, 300 s sirens would make
+    a warned near-field town react LATER than an unwarned one. The
+    evacuation card says "on, but the shaking came first" there.
+  - INJURIES come from the people the water caught and spared. The old
+    "2 x deaths" reported 9,033 hurt in a town of 4,710 on the canon.
+  - "REACHED" is the arrival stamp, not depth > 0; deep water on dry
+    ground with no stamp throws instead of scoring people as safe.
+  - Deaths and injuries on the cards show 2 significant figures. The risk
+    table keeps whole numbers, as the desktop's does.
+  - data/phase2_canon.json replaced by the desktop's format-2 re-bake.
+- New numbers, daytime, unwarned / warned: B 736 / 0.3 dead, C 4,009 /
+  4,009. Annualized 17.8 -> 8.0 deaths/yr with the warning system. (B's
+  0.3 reflects this town's walks fitting inside the ~63 min of warning.)
+- Decisions: the web keeps its own frozen town (seed 1). The desktop app
+  draws seed 7, so tolls differ between builds for the same wave (664 vs
+  736 for Mw 8.3). Same model, different town.
+- Deferred (desktop features with no web version, unchanged by this): the
+  assumptions panel, evacuation drills and towers, breakwaters and dunes,
+  the scorecard, the Mw 8.7 and teletsunami events.
+- Guards added: test_model_constants_match_desktop_canon (no browser
+  needed), nine more contract checks, and a desktop test that fails if
+  this repo's canon goes stale.
+
+Verified: the new contract page failed 17 of 41 against the OLD model and
+passes 41/41 on the new one; B and C run in the real page and matched
+tolls predicted beforehand from the desktop model on this town (within
+0.6 deaths); parity PASS on all three scenarios; invariants 21/21;
+verify.py PASS; no console errors. NOT pushed (a push deploys the site).

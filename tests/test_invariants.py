@@ -245,3 +245,49 @@ def test_defense_pricing_is_desktop_mirror():
     ]
     for needle, why in pins:
         assert needle in text, f"defenses.js: {why} (missing: {needle!r})"
+
+
+def test_model_constants_match_desktop_canon():
+    """M16: the web's casualty and warning constants, read from the source
+    text, must equal the ones the desktop baked into phase2_canon.json.
+    The browser contract page proves the full math; this catches a copied
+    canon with an unported model (or the reverse) with no browser needed."""
+    import json
+
+    canon = json.loads(read(os.path.join(SITE, "data", "phase2_canon.json")))
+    assert canon["format"] == 2, "phase2_canon.json predates M16"
+    cas = read(os.path.join(SITE, "js", "casualties.js"))
+    ev = read(os.path.join(SITE, "js", "events.js"))
+
+    def number(text, pattern, what):
+        found = re.findall(pattern, text)
+        assert len(found) == 1, f"{what}: expected one match, got {found}"
+        return float(found[0])
+
+    num = r"([0-9.]+)"
+    knobs = canon["expected_casualties"]["params"]
+    for js, key in {
+        "detectionDelayS": "detection_delay_s",
+        "reactionDelayS": "reaction_delay_s",
+        "walkSpeedMS": "walk_speed_m_s",
+        "criticalSpeedFactor": "critical_speed_factor",
+        "refugeMinElevM": "refuge_min_elev_m",
+        "spreadS": "spread_s",
+        "routeCutFloor": "route_cut_floor",
+        "routeCutDepthM": "route_cut_depth_m",
+        "offroadSpeedFactor": "offroad_speed_factor",
+    }.items():
+        assert number(cas, rf"\b{js}: {num},", js) == knobs[key], (
+            f"{js} != desktop {key} = {knobs[key]}")
+    curve = canon["expected_casualties"]["curve"]
+    for key, want in curve.items():
+        assert number(cas, rf"export const {key.upper()} = {num};",
+                      key) == want, f"{key} != desktop {want}"
+    det = canon["expected_detection"]
+    assert number(ev, rf"EWS_DETECTION_S = {num};",
+                  "EWS_DETECTION_S") == det["ews_detection_s"]
+    # The accumulator shader stamps arrivals; the casualty model decides who
+    # was "reached" from that stamp, so the two thresholds are one number.
+    acc = read(os.path.join(SITE, "shaders", "swe_max_acc.frag"))
+    assert (number(cas, rf"ARRIVE_ANOMALY_M = {num};", "ARRIVE_ANOMALY_M")
+            == number(acc, rf"ARRIVE_ANOMALY = {num};", "ARRIVE_ANOMALY"))

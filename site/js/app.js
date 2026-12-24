@@ -9,7 +9,8 @@ import { loadTown } from "./town.js";
 import { TownOverlay, computeInsetWindow, uvWindow } from "./overlay.js";
 import { getHazardFields } from "./hazard.js";
 import { assessTown, damageColorCss, damageColorRgb } from "./losses.js";
-import { assessCasualties, nearestRefuges, defaultEvacuationParams } from "./casualties.js";
+import { assessCasualties, nearestRefuges, defaultEvacuationParams, approxCount }
+    from "./casualties.js";
 import { planEvacuation } from "./routing.js";
 import { evacTimingFor, SCENARIO_EVENTS } from "./events.js";
 import { SCENARIO_RATE, returnPeriodYr, annualize, EWS_COST_USD, fmtUsd } from "./economy.js";
@@ -305,8 +306,13 @@ async function main() {
     // The conditions the casualty numbers were priced under — shown in the
     // evacuation card's sublabel so toggling ☀/☾ or 🚨 visibly re-prices.
     function conditionLabel() {
-        return `${daytime ? "☀ day" : "☾ night"} · ` +
-               `${ewsOn ? "🚨 warning ON" : "no warning"}`;
+        // Near-field, the ground itself warns the town before any siren can:
+        // say so, or a switch that changes nothing looks broken.
+        const noGain = scenarioData
+            && evacTimingFor(scenarioData.id, ewsOn).ewsNoGain;
+        const warn = !ewsOn ? "no warning system"
+            : noGain ? "🚨 on, but the shaking came first" : "🚨 warning ON";
+        return `${daytime ? "☀ day" : "☾ night"} · ${warn}`;
     }
 
     function renderCasualtyLine() {
@@ -329,18 +335,20 @@ async function main() {
             $("evacWhy").textContent = "no one in the water's path";
         } else {
             const w = Math.round(s.medianWalkS / 60);
-            const lead = s.medianLeadS === null
-                ? "wave never arrives"
-                : `~${Math.round(s.medianLeadS / 60)} min of warning`;
+            const min = Math.round(s.medianLeadS / 60);
+            // Negative: the water got to the median building before its
+            // people had even set off.
+            const lead = min < 0 ? `wave ${-min} min before they set off`
+                                 : `~${min} min of warning`;
             const cut = s.routesCut > 0
                 ? ` · ${s.routesCut} routes cut by water` : "";
             $("evacWhy").textContent = `walk ~${w} min vs ${lead}${cut}`;
         }
         $("deathNum").textContent =
-            `~${Math.round(c.fatalities).toLocaleString("en-US")}`;
+            `~${approxCount(c.fatalities)}`;
         $("deathSub").textContent =
             `of ${c.present.toLocaleString("en-US")} present · ` +
-            `~${Math.round(c.injuries).toLocaleString("en-US")} hurt`;
+            `~${approxCount(c.injuries)} hurt`;
         $("cardDeaths").classList.toggle("bad", c.fatalities >= 1.0);
         $("cardDeaths").classList.toggle("good", c.fatalities < 1.0);
         const e = 100 * c.evacSuccess;
@@ -1051,8 +1059,8 @@ async function main() {
         }
     });
 
-    // Early-warning system: buoys + sirens that detect the source fast. It
-    // barely helps a near-field quake (the wave beats any siren) but is
+    // Early-warning system: buoys + sirens. It does nothing for a near-field
+    // quake (the shaking tells the town before the sirens could) but is
     // decisive for a REGIONAL source (a distant quake with a long travel
     // window the town would otherwise squander) — the regional EWS lesson.
     function updateEwsButton() {

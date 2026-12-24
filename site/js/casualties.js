@@ -50,25 +50,59 @@ export const FATAL_D50_SWEPT = 0.8;
 export const FATAL_BETA = 0.6;
 export const SWEEP_SPEED = 3.0;   // m/s of max flow for the full pull-down
 
+// P(hurt | caught AND survived): the same lognormal at a quarter of the
+// fatal median, since moving water knocks people down long before it is deep
+// enough to drown them. Injuries are drawn from the people the water caught
+// and SPARED, so dead + hurt can never exceed the people there. (This
+// replaced "injuries = 2 x deaths", which reported more hurt than were
+// alive in a big flood. Desktop C5n, web M16.)
+export const INJURY_D50_FACTOR = 0.25;
+
+// The solver stamps an arrival once the water departs from its calm level
+// by more than this (ARRIVE_ANOMALY in swe_max_acc.frag). On dry land that
+// simply means "deeper than 5 cm".
+export const ARRIVE_ANOMALY_M = 0.05;
+
+/** Did the wave reach here? The ARRIVAL STAMP decides, not depth > 0: max
+ *  depth is also above zero under a film too thin to be a wave, and under
+ *  sea that was standing there before the quake. Port of wave_reached(). */
+export function waveReached(depth, arrival) {
+    return arrival >= 0.0 && depth > 0.0;
+}
+
+/** A people-count as displayed: 2 significant figures ("~660", "~4,000"),
+ *  because the model's inputs do not support more. Below 100 it stays an
+ *  integer. Display only: stored and banked values are never rounded. Port
+ *  of assumptions.approx_count(), ties half-to-even like Python's round. */
+export function approxCount(v) {
+    v = Math.max(0.0, v);
+    if (v < 100.0) return rnd(v).toLocaleString("en-US");
+    const mag = 10 ** (String(rnd(v)).length - 2);
+    return (rnd(v / mag) * mag).toLocaleString("en-US");
+}
+
 /** The evacuation knobs (the desktop's EvacuationParams defaults). The P5
- *  defense catalog edits THESE — none of it exists in the web port yet, so
- *  the defaults ARE the model. */
+ *  defense catalog edits THESE — the web has only the warning system, which
+ *  sets detectionDelayS per scenario (events.js).
+ *
+ *  Walking pace, off-road factor and reaction delay come from published
+ *  evidence, adopted on the desktop 2026-09-18: the sources and what each
+ *  one actually says are in its calibration/EVAC_SOURCES.md. */
 export function defaultEvacuationParams() {
     return {
-        detectionDelayS: 180.0,     // quake -> sirens
-        reactionDelayS: 300.0,      // sirens -> feet moving
-        walkSpeedMS: 1.2,           // evacuation pace
+        detectionDelayS: 180.0,     // quake -> the town knows
+        reactionDelayS: 300.0,      // knowing -> feet moving
+        walkSpeedMS: 1.0,           // evacuation pace (planning standard)
         criticalSpeedFactor: 0.5,   // hospitals/schools move slower
         refugeMinElevM: 15.0,       // ground this high counts as safe
         spreadS: 90.0,              // crowd spread (logistic timescale)
         routeCutFloor: 0.15,        // success left when the path floods
         routeCutDepthM: 0.3,        // water this deep blocks a route
-        injuriesPerFatality: 2.0,
         extraRefuges: [],           // [[x, y], ...] (P5 towers; none here)
         // Off-road pace as a fraction of walkSpeedMS (M12b): the slow
         // yard/brush/scramble legs of a network route. Only towns WITH a
         // road graph use it — roadless ones keep the full-speed beeline.
-        offroadSpeedFactor: 0.5,
+        offroadSpeedFactor: 0.6,
     };
 }
 
@@ -219,7 +253,11 @@ export function assessCasualties(town, grid, bed, hazard, params, daytime,
     const walkS = [], leadS = [];
     let routesCut = 0;
 
-    let fatalities = 0, atRisk = 0, peopleEvac = 0, peopleSum = 0;
+    let fatalities = 0, injuries = 0, atRisk = 0, peopleEvac = 0,
+        peopleSum = 0;
+    // Deep water on ground above sea level with no arrival stamp: a broken
+    // hazard record (see the throw below).
+    let broken = 0, brokenDepth = 0;
     for (let k = 0; k < nB; k++) {
         const b = town.buildings[k];
         const cell = Math.min(n - 1, Math.max(0, rnd((b.y - ymin) / dx))) * n
@@ -229,14 +267,26 @@ export function assessCasualties(town, grid, bed, hazard, params, daytime,
         const arrival = hazard.arrival[cell];
         peopleSum += people[k];
 
+        const reached = waveReached(depth, arrival);
+        if (arrival < 0.0 && bed[cell] > 0.0
+                && depth > ARRIVE_ANOMALY_M + 0.01) {
+            broken++;
+            brokenDepth = Math.max(brokenDepth, depth);
+            continue;
+        }
+
         // P(fatal | caught): lognormal in depth, median pulled down by the
-        // local max flow speed.
-        let pFatal = 0.0;
-        if (depth > 0.0) {
+        // local max flow speed. P(hurt | caught and survived) is the same
+        // curve at a shallower median.
+        let pFatal = 0.0, pHurt = 0.0;
+        if (reached) {
             const pull = Math.min(1.0, Math.max(0.0, speed / SWEEP_SPEED));
             const d50 = FATAL_D50_CALM - (FATAL_D50_CALM - FATAL_D50_SWEPT) * pull;
             const z = (Math.log(depth) - Math.log(d50)) / FATAL_BETA;
             pFatal = 0.5 * (1.0 + erf(z / SQRT2));
+            const zi = (Math.log(depth) - Math.log(d50 * INJURY_D50_FACTOR))
+                     / FATAL_BETA;
+            pHurt = 0.5 * (1.0 + erf(zi / SQRT2));
             atRisk += people[k];
         }
 
@@ -247,8 +297,8 @@ export function assessCasualties(town, grid, bed, hazard, params, daytime,
             b.type.critical ? params.criticalSpeedFactor : 1.0, 0.05);
         const noRefuge = useNet ? !Number.isFinite(plan.neededBaseS[k])
                                 : !Number.isFinite(refuges[2 * k]);
-        if (depth <= 0.0) {
-            e = 1.0;                                   // never wet
+        if (!reached) {
+            e = 1.0;                                   // no wave here
         } else if (noRefuge) {
             e = 0.0;                                   // nowhere to go
         } else {
@@ -263,10 +313,8 @@ export function assessCasualties(town, grid, bed, hazard, params, daytime,
                 needed = dist / Math.max(v, 0.1);
             }
             walkS.push(needed);                       // HUD stat (observe)
-            if (arrival >= 0.0) leadS.push(arrival - depart);
-            const margin = arrival >= 0.0
-                ? (arrival - depart) - needed
-                : 6.0 * params.spreadS;               // wave never reached
+            leadS.push(arrival - depart);             // HUD stat (observe)
+            const margin = (arrival - depart) - needed;
             const m = Math.min(40.0, Math.max(-40.0, margin / params.spreadS));
             e = 1.0 / (1.0 + Math.exp(-m));
             if (e > params.routeCutFloor) {
@@ -286,12 +334,24 @@ export function assessCasualties(town, grid, bed, hazard, params, daytime,
             }
         }
         peopleEvac += people[k] * e;
-        per[k] = people[k] * pFatal * (1.0 - e);
+        // The people the water caught: they stayed (1 - e) where the wave
+        // came. Deaths and injuries both come out of this one pool.
+        const caught = people[k] * (1.0 - e);
+        per[k] = caught * pFatal;
         fatalities += per[k];
+        injuries += caught * (1.0 - pFatal) * pHurt;
+    }
+    if (broken > 0) {
+        // Scoring it would report those people as safe. Refuse, as the
+        // desktop does.
+        throw new Error(
+            `hazard record is inconsistent: ${broken} building(s) on dry ` +
+            `ground flooded up to ${brokenDepth.toFixed(2)} m but have no ` +
+            `wave arrival time, so their evacuation cannot be scored`);
     }
     const weightedE = peopleSum > 0 ? peopleEvac / peopleSum : 1.0;
     return makeReport(daytime, present, fatalities,
-                      fatalities * params.injuriesPerFatality,
+                      injuries,
                       weightedE, Math.trunc(atRisk), per, {
                           // Per-BUILDING medians over wet, routed buildings
                           // (critical buildings' slower clocks included) —
@@ -321,8 +381,8 @@ function makeReport(daytime, present, fatalities, injuries, evacSuccess,
         stats,
         summary() {
             const mode = daytime ? "day" : "night";
-            return `casualties (${mode}): ~${Math.round(fatalities).toLocaleString("en-US")} ` +
-                   `dead ~${Math.round(injuries).toLocaleString("en-US")} hurt of ` +
+            return `casualties (${mode}): ~${approxCount(fatalities)} ` +
+                   `dead ~${approxCount(injuries)} hurt of ` +
                    `${present.toLocaleString("en-US")}   ` +
                    `evac ${(100 * evacSuccess).toFixed(0)}%`;
         },

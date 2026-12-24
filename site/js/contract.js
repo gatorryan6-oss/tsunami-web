@@ -17,7 +17,8 @@ import { Simulation } from "./sim.js";
 import { getHazardFields, arrivalRange, inundationExtent } from "./hazard.js";
 import { loadTown } from "./town.js";
 import { assessTown } from "./losses.js";
-import { assessCasualties, nearestRefuges, defaultEvacuationParams } from "./casualties.js";
+import * as casModel from "./casualties.js";
+import { evacTimingFor, EWS_DETECTION_S } from "./events.js";
 import { planEvacuation } from "./routing.js";
 
 export async function runContractChecks(gl, shaders) {
@@ -247,6 +248,7 @@ async function phase2CanonChecks(check) {
         check(false, `casualty canon: failed to load bed (${e.message})`);
         return;
     }
+    const { assessCasualties, nearestRefuges, defaultEvacuationParams } = casModel;
     const ec = canon.expected_casualties;
     // The browser's defaults must equal the knobs the desktop used, or the
     // reproduction is meaningless — assert it, don't assume it.
@@ -260,10 +262,38 @@ async function phase2CanonChecks(check) {
         p.spreadS === ec.params.spread_s &&
         p.routeCutFloor === ec.params.route_cut_floor &&
         p.routeCutDepthM === ec.params.route_cut_depth_m &&
-        p.injuriesPerFatality === ec.params.injuries_per_fatality &&
         p.offroadSpeedFactor === ec.params.offroad_speed_factor;
     check(paramsMatch,
           "casualty canon: web evacuation defaults equal the desktop knobs");
+    check(casModel.FATAL_D50_CALM === ec.curve.fatal_d50_calm &&
+          casModel.FATAL_D50_SWEPT === ec.curve.fatal_d50_swept &&
+          casModel.FATAL_BETA === ec.curve.fatal_beta &&
+          casModel.SWEEP_SPEED === ec.curve.sweep_speed &&
+          casModel.INJURY_D50_FACTOR === ec.curve.injury_d50_factor,
+          "casualty canon: fatality + injury curve constants equal the desktop's");
+
+    // M16: which warning delay each scenario's town acts on. The knobs above
+    // say how the model works; this says what the APP feeds it, through the
+    // same evacTimingFor() the page calls.
+    const det = canon.expected_detection;
+    check(EWS_DETECTION_S === det.ews_detection_s,
+          `warning canon: sirens sound ${det.ews_detection_s} s after the quake`);
+    for (const id of ["b_shelf_shoaling", "c_nearfield_inundation"]) {
+        const off = evacTimingFor(id, false), on = evacTimingFor(id, true);
+        check(off.detection === det[id].unwarned && on.detection === det[id].warned,
+              `warning canon (${id}): acts at ${off.detection} s unwarned, ` +
+              `${on.detection} s warned (desktop ${det[id].unwarned}/${det[id].warned})`);
+    }
+    check(Math.abs(evacTimingFor("b_shelf_shoaling", true).tQuake +
+                   det.b_shelf_shoaling.travel_time_s) < 1e-9,
+          "warning canon: scenario B's rupture precedes the wave by the " +
+          "desktop's travel time");
+    const badRound = canon.expected_approx_count.filter(
+        ([v, want]) => !casModel.approxCount || casModel.approxCount(v) !== want);
+    check(badRound.length === 0,
+          `display canon: tolls round like the desktop's ` +
+          `(${canon.expected_approx_count.length} values` +
+          `${badRound.length ? "; wrong: " + JSON.stringify(badRound) : ""})`);
 
     // The evacuation lookup the port computes from the bed + roads (part
     // of what's tested): the network route PLAN when town.json carries a
@@ -289,10 +319,30 @@ async function phase2CanonChecks(check) {
         check(Math.abs(rep.fatalities - e.fatalities) < 1e-6,
               `casualty canon (${mode}): ${Math.round(rep.fatalities)} dead ` +
               `matches desktop ${Math.round(e.fatalities)}`);
+        check(Math.abs(rep.injuries - e.injuries) < 1e-6 &&
+              rep.fatalities + rep.injuries <= rep.atRisk,
+              `casualty canon (${mode}): ${Math.round(rep.injuries)} hurt ` +
+              `matches desktop ${Math.round(e.injuries)}, and dead + hurt ` +
+              `never exceed the people at risk`);
         check(Math.abs(rep.evacSuccess - e.evac_success) < 1e-9 &&
               rep.present === e.present && rep.atRisk === e.at_risk,
               `casualty canon (${mode}): evac ${(100 * rep.evacSuccess).toFixed(0)}% ` +
               `· present ${rep.present} · at-risk ${rep.atRisk} match desktop`);
+    }
+    // Deep water on dry ground with no arrival stamp cannot come from the
+    // solver; scoring it would call those people safe, so it must throw.
+    {
+        const arrival = new Float32Array(hazard.arrival);
+        for (let c = 0; c < arrival.length; c++) {
+            if (hazard.depth[c] > 1.0) arrival[c] = -1.0;
+        }
+        let msg = "";
+        try {
+            assessCasualties(town, grid, bed, { ...hazard, arrival }, p, true,
+                             refuges, ec.t_quake_s);
+        } catch (err) { msg = err.message; }
+        check(msg.includes("no wave arrival time"),
+              "casualty model refuses a deep flood that has no arrival time");
     }
     // The lesson, pinned: night must be deadlier than day (homes emptied
     // into high-ground schools/workplaces by day).
@@ -316,7 +366,8 @@ async function phase2CanonChecks(check) {
                 maxErr = Math.max(maxErr,
                     Math.abs(rep.perBuilding[k] - blk.per_building[k]));
             }
-            check(maxErr < 1e-9 && Math.abs(rep.fatalities - blk.fatalities) < 1e-6,
+            check(maxErr < 1e-9 && Math.abs(rep.fatalities - blk.fatalities) < 1e-6 &&
+                  Math.abs(rep.injuries - blk.injuries) < 1e-6,
                   `casualty canon (regional ${tag}): ${Math.round(rep.fatalities)} dead ` +
                   `· evac ${(100 * rep.evacSuccess).toFixed(0)}% match desktop ` +
                   `(t_quake ${rg.t_quake_s.toFixed(0)}s, det ${blk.detection_delay_s}s)`);

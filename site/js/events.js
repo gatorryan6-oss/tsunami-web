@@ -4,8 +4,9 @@
 //
 // TWO SOURCE FAMILIES (the difference IS the lesson):
 //   NEAR-FIELD  the fault ruptures inside the map. Violent shaking is the
-//               town's own warning, but the wave is minutes behind it — no
-//               siren beats the water. An EWS barely moves the toll.
+//               town's own warning, so a siren that sounds later tells it
+//               nothing new; and high ground is a longer walk than the wave
+//               allows. An EWS does not move the toll.
 //   REGIONAL    the fault ruptures hundreds of km offshore; the wave
 //               arrives through the boundary travel_time later — ample time
 //               to leave — BUT the distant quake is barely felt, so an
@@ -28,10 +29,20 @@ export function travelTimeS(distanceM, depthM, g = G) {
     return distanceM / Math.sqrt(g * depthM);
 }
 
-// Detection delay (rupture -> the town knows) once an early-warning system
-// is switched ON — buoys + sirens, regardless of the source (desktop
-// EarlyWarningSystem detection).
-export const EWS_DETECTION_S = 30.0;
+// How long after the rupture an early-warning system's sirens sound (desktop
+// EarlyWarningSystem.DETECTION_S). Real systems ISSUE warnings minutes after
+// the quake, not seconds; the 30 s used here until M16 was faster than any
+// of them (evidence: desktop calibration/EVAC_SOURCES.md).
+export const EWS_DETECTION_S = 300.0;
+
+/** Seconds after the rupture at which a town learns a wave is coming: the
+ *  sirens or the event's own natural cue, whichever lands FIRST. A system
+ *  cannot make people un-feel an earthquake, so switching it on can never
+ *  make a town later. Port of HazardEvent.detection_delay_s(). */
+export function detectionDelayS(ev, ewsOn) {
+    const natural = ev.unwarnedDetectionS ?? 180.0;
+    return ewsOn ? Math.min(EWS_DETECTION_S, natural) : natural;
+}
 
 // Per-scenario source nature. unwarnedDetectionS = how long an UNWARNED
 // town takes to learn THIS event is coming: near-field short (they felt
@@ -49,13 +60,12 @@ export const SCENARIO_EVENTS = {
 };
 
 /** The effective (detectionDelayS, tQuakeS) for a scenario given the EWS
- *  state — exactly the desktop _assessment_evac() rule. tQuakeS is null for
+ *  state — exactly the desktop assessment_evac() rule. tQuakeS is null for
  *  a source with no town-casualty relevance (the caller then uses the
  *  wave's own first arrival). */
 export function evacTimingFor(scenarioId, ewsOn) {
     const ev = SCENARIO_EVENTS[scenarioId] || { kind: "offshore" };
-    const detection = ewsOn ? EWS_DETECTION_S
-        : (ev.unwarnedDetectionS ?? 180.0);
+    const detection = detectionDelayS(ev, ewsOn);
     let tQuake;
     if (ev.kind === "regional") {
         tQuake = -travelTimeS(ev.distanceKm * 1000, ev.oceanDepthM);
@@ -64,5 +74,8 @@ export function evacTimingFor(scenarioId, ewsOn) {
     } else {
         tQuake = null;                 // no relevance; caller uses arrival
     }
-    return { detection, tQuake, kind: ev.kind };
+    // On, but the shaking got there first: the switch buys nothing here.
+    const ewsNoGain = !!ewsOn && ev.kind === "nearfield"
+        && detection === detectionDelayS(ev, false);
+    return { detection, tQuake, kind: ev.kind, ewsNoGain };
 }
