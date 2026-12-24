@@ -1,5 +1,5 @@
 // Town data: the frozen building list baked by the DESKTOP generator
-// (port_package/make_town_data.py, seed 1) on the shared scenario bed —
+// (port_package/make_town_data.py) - the town the desktop app opens with - on the shared scenario bed —
 // data-not-code, the same philosophy as terrain and Okada. The three
 // reference scenarios share one bit-identical bed (verified at bake time),
 // so ONE town serves all three; the damage/casualty milestones assess

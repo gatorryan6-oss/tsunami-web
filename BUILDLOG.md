@@ -1468,3 +1468,34 @@ passes 41/41 on the new one; B and C run in the real page and matched
 tolls predicted beforehand from the desktop model on this town (within
 0.6 deaths); parity PASS on all three scenarios; invariants 21/21;
 verify.py PASS; no console errors. NOT pushed (a push deploys the site).
+
+## 2026-12-24 — M17: the web's town is now the desktop's town
+
+- Shipped: data/town.json and data/phase2_canon.json re-baked BY THE DESKTOP
+  (its CAL9) from the seed the desktop app uses. Same terrain, same model,
+  now the same buildings and roads, so a toll no longer depends on which
+  build it came from. No model or physics code changed. This reverses M16's
+  decision to keep a separate seed-1 town (user's call).
+- EVERY WEB TOLL MOVED ONCE. Older entries' numbers are for the old town.
+  Predicted by the desktop model, then measured in the page (deaths):
+
+      scenario B (Mw 8.3)     predicted   page
+        day,   unwarned           663.9   663.2
+        day,   warned              13.9    13.8
+        night, unwarned           943.8   942.7
+        night, warned               5.7     5.7
+      scenario C (near-field)
+        day,   either           3,730.0 3,730.1
+        night, either           6,059.8 6,059.8
+
+  Annualized by day: 16.3 -> 7.6 deaths/yr with the warning system (was
+  17.8 -> 8.0). The desktop's 25.9 / 8.1 also counts two events the web
+  does not have.
+- The seawall lesson was tuned on the old town, so it was re-run: a 9 km,
+  8 m wall ($192M of $250M; x = 45.5 km, y -3.5 to 5.5 km) cuts B from $71M
+  loss and ~660 dead to $4M and ~92; C still beats it (~2,900 dead, $0.39B).
+
+Verified: contract 41/41; parity PASS on all three scenarios; invariants
+21/21; verify.py PASS; no console errors; the default page looked at in a
+screenshots (2D map, town close-up, 3D view). NOT pushed (a push deploys the
+site).

@@ -156,7 +156,7 @@ def test_hazard_accessor_boundary():
 
 def test_town_data_integrity():
     """site/data/town.json is frozen canon baked by the DESKTOP generator
-    (port_package/make_town_data.py, seed 1). The damage/casualty phase
+    (port_package/make_town_data.py), the town the desktop app opens with. The damage/casualty phase
     assesses exactly these buildings, so corruption here becomes silently
     wrong classroom numbers: parse it, resolve every type, demand the
     civic kit, finite coordinates, and internal count consistency."""
