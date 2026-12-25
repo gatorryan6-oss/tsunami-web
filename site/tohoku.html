@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="app-id" content="tsunami-web">
+<title>Tsunami Simulator — Tōhoku 2011, Sendai Plain</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; background: #10151c; color: #dce3ec;
+    font-family: system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh;
+  }
+  header { margin: 14px 0 6px; text-align: center; }
+  h1 { font-size: 1.25rem; margin: 0; font-weight: 600; }
+  header p { margin: 4px 0 0; font-size: 0.85rem; color: #8fa0b4; }
+  a { color: #8fbfea; }
+  #controls {
+    display: flex; gap: 14px; align-items: stretch; flex-wrap: wrap;
+    justify-content: center; margin: 10px 0;
+  }
+  .cgroup {
+    display: flex; flex-direction: column; gap: 3px;
+    padding: 4px 10px 6px; border-radius: 8px;
+    background: rgba(28, 37, 48, 0.45); border: 1px solid #232f3c;
+  }
+  .cgroup .gcap {
+    font-size: 0.62rem; letter-spacing: 0.12em; text-transform: uppercase;
+    color: #7d8fa3; text-align: center;
+  }
+  .cgroup .grow {
+    display: flex; gap: 8px; align-items: center; justify-content: center;
+  }
+  select, button {
+    background: #1c2530; color: #dce3ec; border: 1px solid #33414f;
+    border-radius: 6px; padding: 6px 12px; font-size: 0.9rem;
+    cursor: pointer;
+  }
+  button:hover, select:hover { border-color: #5a7189; }
+  button:disabled, select:disabled { opacity: 0.45; cursor: default; }
+  #main {
+    display: flex; gap: 18px; flex-wrap: wrap; justify-content: center;
+    align-items: flex-start; width: min(96vw, 1040px);
+  }
+  #viewwrap { position: relative; width: min(92vw, 660px); aspect-ratio: 1; }
+  #view {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    border: 1px solid #2a3542; background: #000; border-radius: 4px;
+  }
+  .mapnote {
+    position: absolute; font-size: 0.72rem; color: #1b2430;
+    background: rgba(255, 255, 255, 0.78); padding: 2px 6px;
+    border-radius: 3px; pointer-events: none;
+  }
+  #north { top: 8px; right: 8px; }
+  /* 5 km of a 40 km map = 12.5% of its width. */
+  #scalebar {
+    position: absolute; left: 10px; bottom: 10px; width: 12.5%;
+    box-sizing: border-box; height: 7px; pointer-events: none;
+    border: 2px solid #1b2430; border-top: none;
+    background: rgba(255, 255, 255, 0.55);
+  }
+  #scalelabel { left: 10px; bottom: 21px; }
+  #gauge {
+    position: absolute; width: 9px; height: 9px; margin: -6px 0 0 -6px;
+    border: 2px solid #1b2430; background: #fff; border-radius: 50%;
+    pointer-events: none; display: none;
+  }
+  #side { width: min(92vw, 330px); display: flex; flex-direction: column; gap: 10px; }
+  .card {
+    background: rgba(28, 37, 48, 0.6); border: 1px solid #232f3c;
+    border-radius: 8px; padding: 9px 12px;
+  }
+  .card .cap {
+    font-size: 0.62rem; letter-spacing: 0.12em; text-transform: uppercase;
+    color: #7d8fa3;
+  }
+  .card .big {
+    font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .card .sub { font-size: 0.78rem; color: #9fb3c8; }
+  .legend { font-size: 0.75rem; color: #b8c6d6; }
+  .legend .ramp { height: 12px; border-radius: 3px; margin: 4px 0 2px; }
+  .legend .ends { display: flex; justify-content: space-between; }
+  /* KEEP IN SYNC with shaders/tohoku_map.frag. */
+  #seaRamp {
+    background: linear-gradient(to right, #0a3161 0%, #245f9c 25%,
+                                #62a3d6 50%, #ee9a4d 75%, #c62f1f 100%);
+  }
+  #floodRamp {
+    background: linear-gradient(to right, #e4d8f5 0%, #9a73cf 50%, #43186f 100%);
+  }
+  #status {
+    font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem;
+    color: #9fb3c8; margin: 8px 0 4px; min-height: 1.2em; text-align: center;
+  }
+  #fatal { color: #ff9d9d; max-width: 640px; white-space: pre-wrap; }
+  footer {
+    margin: 14px 0 22px; font-size: 0.74rem; color: #8fa0b4;
+    max-width: min(94vw, 1000px); line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tōhoku 2011 — the wave on the Sendai Plain</h1>
+  <p>The real coast, the real earthquake. 40 km across, 78 m cells.
+     <a href="index.html">Back to the simulator</a></p>
+</header>
+<div id="controls">
+  <div class="cgroup">
+    <span class="gcap">Run</span>
+    <div class="grow">
+      <button id="play" disabled>Start</button>
+      <button id="jump" disabled title="Runs as fast as this computer can until 55 minutes after the earthquake, just before the wave reaches the coast">Skip to minute 55</button>
+      <button id="restart" disabled>Restart</button>
+    </div>
+  </div>
+  <div class="cgroup">
+    <span class="gcap">Shore</span>
+    <div class="grow">
+      <select id="ground" disabled title="The laser survey shows today's coast, with the sea wall rebuilt after 2011. 'Ridge removed' lowers that shore ridge, which matches the 2011 flood survey best."></select>
+    </div>
+  </div>
+  <div class="cgroup">
+    <span class="gcap">Speed</span>
+    <div class="grow">
+      <select id="speed">
+        <option value="30">30× (30 s per second)</option>
+        <option value="60" selected>60× (1 min per second)</option>
+        <option value="120">120× (2 min per second)</option>
+        <option value="300">300× (5 min per second)</option>
+      </select>
+    </div>
+  </div>
+</div>
+<div id="main">
+  <div id="viewwrap">
+    <canvas id="view" width="660" height="660"></canvas>
+    <div id="gauge" title="Sendai harbour wave gauge"></div>
+    <div class="mapnote" id="north">north ↑</div>
+    <div id="scalebar"></div>
+    <div class="mapnote" id="scalelabel">5 km</div>
+  </div>
+  <div id="side">
+    <div class="card">
+      <div class="cap">Time since the earthquake began</div>
+      <div class="big" id="clock">0:00</div>
+      <div class="sub" id="phase">loading…</div>
+    </div>
+    <div class="card">
+      <div class="cap">Land under water now</div>
+      <div class="big" id="flooded">0 km²</div>
+      <div class="sub" id="floodedMax">most so far: 0 km²</div>
+    </div>
+    <div class="card">
+      <div class="cap">Sea level at the harbour gauge (white dot)</div>
+      <div class="big" id="port">0.0 m</div>
+      <div class="sub" id="portMax">highest so far: 0.0 m</div>
+    </div>
+    <div class="card legend">
+      <div class="cap">Sea: height above the calm sea</div>
+      <div class="ramp" id="seaRamp"></div>
+      <div class="ends"><span>−6 m</span><span>calm</span><span>+6 m</span></div>
+      <div class="cap" style="margin-top:8px">Land: depth of the flood water</div>
+      <div class="ramp" id="floodRamp"></div>
+      <div class="ends"><span>a film</span><span>2.5 m</span><span>5 m or more</span></div>
+    </div>
+  </div>
+</div>
+<div id="status">booting…</div>
+<div id="fatal"></div>
+<footer>
+  <b>What this is.</b> A model, not a recording. The seabed movement is a
+  published fault model of the 11 March 2011 earthquake; the desktop
+  simulator carried the wave across 700 km of ocean, and this page floods
+  the plain from that run, live in your browser. Checked against the
+  desktop: <a href="tohoku_parity.html">Tōhoku parity</a>.<br>
+  <b>Land heights:</b> <span id="creditLand"></span>
+  (<a id="creditLandLink" href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>).
+  The heights were surveyed after 2011 and edited for this page; they are
+  not the coast as it stood that day.<br>
+  <b>Seabed:</b> <span id="creditSea"></span>.
+  <b>Earthquake:</b> <span id="creditFault"></span>.
+</footer>
+<script type="module" src="js/tohoku_app.js"></script>
+</body>
+</html>

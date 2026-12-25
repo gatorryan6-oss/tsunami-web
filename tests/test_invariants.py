@@ -29,6 +29,10 @@ PHYSICS_SHADERS = [
     "swe_hll_step.frag",
     "swe_max_acc.frag",
     "swe_hll_splat.frag",
+    # The one-way nesting pass of the Tohoku page (desktop original:
+    # tsunami_sim/core/nesting_shaders/edge_feed.frag). It rewrites the
+    # water state every step, so it is held to the same verbatim rule.
+    "edge_feed.frag",
 ]
 
 # The ONLY allowed difference between a ported shader and its frozen desktop
@@ -291,3 +295,59 @@ def test_model_constants_match_desktop_canon():
     acc = read(os.path.join(SITE, "shaders", "swe_max_acc.frag"))
     assert (number(cas, rf"ARRIVE_ANOMALY_M = {num};", "ARRIVE_ANOMALY_M")
             == number(acc, rf"ARRIVE_ANOMALY = {num};", "ARRIVE_ANOMALY"))
+
+
+# ---------------------------------------------------------------------------
+# Tohoku package (data/tohoku/): baked by the desktop, never edited here
+# ---------------------------------------------------------------------------
+
+def test_tohoku_package_matches_its_manifest():
+    """Every file of the Tohoku package is the one the desktop baked:
+    same byte count and SHA-256 as the manifest says. (The package is
+    canon like the reference data — re-bake on the desktop, never edit.)"""
+    import gzip
+    import hashlib
+    import json
+    folder = os.path.join(SITE, "data", "tohoku")
+    manifest_path = os.path.join(folder, "manifest.json")
+    if not os.path.exists(manifest_path):
+        pytest.skip("no Tohoku package yet.")
+    with open(manifest_path, encoding="utf-8") as f:
+        manifest = json.load(f)
+    assert manifest["files"], "the Tohoku manifest lists no files"
+    for name, entry in manifest["files"].items():
+        path = os.path.join(folder, *name.split("/"))
+        assert os.path.exists(path), f"{name} is listed but missing"
+        with gzip.open(path, "rb") as f:
+            raw = f.read()
+        assert len(raw) == entry["bytes"], f"{name}: wrong size"
+        assert hashlib.sha256(raw).hexdigest() == entry["sha256"], (
+            f"{name} is not the file the desktop baked")
+    on_disk = set()
+    for root, _, files in os.walk(folder):
+        for file in files:
+            if file != "manifest.json":
+                rel = os.path.relpath(os.path.join(root, file), folder)
+                on_disk.add(rel.replace(os.sep, "/"))
+    assert on_disk == set(manifest["files"]), (
+        "files in data/tohoku/ that the manifest does not list (or the "
+        "reverse)")
+
+
+def test_tohoku_page_shows_the_required_credit():
+    """The land heights are edited GSI data: its terms require the source
+    credit and a note that it was edited. The page takes both from the
+    manifest; this checks neither end has lost them."""
+    import json
+    manifest_path = os.path.join(SITE, "data", "tohoku", "manifest.json")
+    page_path = os.path.join(SITE, "tohoku.html")
+    if not (os.path.exists(manifest_path) and os.path.exists(page_path)):
+        pytest.skip("no Tohoku page yet.")
+    with open(manifest_path, encoding="utf-8") as f:
+        land = json.load(f)["credits"]["land_heights"]
+    assert "地理院タイル" in land["credit"] and "加工して作成" in land["credit"]
+    assert land["link"] == "https://maps.gsi.go.jp/development/ichiran.html"
+    page = read(page_path)
+    assert 'id="creditLand"' in page and 'id="creditLandLink"' in page
+    app = read(os.path.join(SITE, "js", "tohoku_app.js"))
+    assert "credits.land_heights.credit" in app

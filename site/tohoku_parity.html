@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="app-id" content="tsunami-web">
+<title>Tsunami Simulator — Tōhoku parity</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; padding: 24px; background: #10151c; color: #dce3ec;
+    font-family: system-ui, sans-serif; max-width: 900px; margin-inline: auto;
+  }
+  h1 { font-size: 1.2rem; }
+  #verdict {
+    font-size: 1.6rem; font-weight: 700; padding: 14px 20px; margin: 14px 0;
+    border-radius: 8px; background: #1c2530; text-align: center;
+  }
+  #verdict.pass { background: #123a1c; color: #7deda0; }
+  #verdict.fail { background: #451414; color: #ff9d9d; }
+  table {
+    border-collapse: collapse; width: 100%; margin: 10px 0 22px;
+    font-family: ui-monospace, Consolas, monospace; font-size: 0.82rem;
+  }
+  th, td { border: 1px solid #2a3542; padding: 5px 9px; text-align: right; }
+  th { background: #1a232e; }
+  td.ok { color: #7deda0; }
+  td.bad { color: #ff9d9d; font-weight: 700; }
+  caption { text-align: left; font-weight: 600; padding: 6px 0; }
+  #progress {
+    font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem;
+    color: #9fb3c8; white-space: pre-wrap; min-height: 1.4em;
+  }
+  p.note { color: #8fa0b4; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<h1>Tōhoku parity — browser vs the desktop reference</h1>
+<p class="note">
+  The Sendai Plain flood, two simulated hours, on each ground. The
+  reference is the desktop solver run on the very files this page
+  downloads. Tolerances are the port's standing ones: rel_L∞ ≤ 1e-3,
+  rel_L2(wet) ≤ 1e-4, flooded-outline Jaccard ≤ 0.02. Added for this
+  page: the harbour gauge and the offshore probes, read every 30 s from
+  the first second, within 5 mm. The desktop is canonical — a failure
+  here means the browser port is wrong.
+</p>
+<div id="verdict">running…</div>
+<div id="results"></div>
+<div id="progress">booting…</div>
+<canvas id="glcanvas" width="8" height="8" style="display:none"></canvas>
+<script type="module">
+import { runTohokuParity } from "./js/tohoku_parity.js";
+
+const $ = (id) => document.getElementById(id);
+const progress = (text) => { $("progress").textContent = text; };
+const cls = (ok) => ok ? "ok" : "bad";
+const e2 = (v) => v.toExponential(2);
+
+function groundTable(r) {
+  const rows = r.snapshots.map(s => `
+    <tr><td>depth at minute ${s.minute}</td>
+      <td class="${cls(s.relLinf <= 1e-3)}">${e2(s.relLinf)}</td>
+      <td class="${cls(s.relL2Wet <= 1e-4)}">${e2(s.relL2Wet)}</td>
+      <td>${(s.absLinf * 1000).toFixed(2)} mm</td>
+      <td class="${cls(s.pass)}">${s.pass ? "PASS" : "FAIL"}</td></tr>`).join("");
+  const m = r.maxDepth, x = r.extent, t = r.series;
+  return `<table>
+    <caption>${r.id} — ${r.pass ? "PASS" : "FAIL"}
+      (${r.wallS.toFixed(0)} s, ${r.feedUploads} ocean samples used)</caption>
+    <tr><th>field</th><th>rel L∞</th><th>rel L2 (wet)</th>
+        <th>largest gap</th><th></th></tr>
+    ${rows}
+    <tr><td>deepest water, whole run</td>
+      <td class="${cls(m.relLinf <= 1e-3)}">${e2(m.relLinf)}</td>
+      <td class="${cls(m.relL2Wet <= 1e-4)}">${e2(m.relL2Wet)}</td>
+      <td>${(m.absLinf * 1000).toFixed(2)} mm</td>
+      <td class="${cls(m.pass)}">${m.pass ? "PASS" : "FAIL"}</td></tr>
+    <tr><td>flooded outline</td>
+      <td colspan="2">Jaccard ${e2(x.jaccard)} (${x.mismatch} cells)</td>
+      <td>${x.floodedKm2.toFixed(2)} vs ${x.refFloodedKm2.toFixed(2)} km²</td>
+      <td class="${cls(x.pass)}">${x.pass ? "PASS" : "FAIL"}</td></tr>
+    <tr><td>gauges, every 30 s</td>
+      <td colspan="3" style="text-align:left">harbour gauge within
+        ${(t.portGapM * 1000).toFixed(2)} mm, ${t.probes} offshore probes
+        within ${(t.probeGapM * 1000).toFixed(2)} mm, clocks within
+        ${e2(t.timeGapS)} s (flooded land within
+        ${t.floodGapKm2.toFixed(3)} km²)</td>
+      <td class="${cls(t.pass)}">${t.pass ? "PASS" : "FAIL"}</td></tr>
+  </table>`;
+}
+
+try {
+  const out = await runTohokuParity($("glcanvas"), progress,
+      (r) => { $("results").insertAdjacentHTML("beforeend", groundTable(r)); });
+  $("verdict").textContent = out.pass ? "PASS — both grounds" : "FAIL";
+  $("verdict").className = out.pass ? "pass" : "fail";
+  progress("done.");
+  window.__TOHOKU_PARITY__ = out;
+} catch (err) {
+  $("verdict").textContent = "ERROR";
+  $("verdict").className = "fail";
+  progress(String(err && err.stack || err));
+  window.__TOHOKU_PARITY__ = { error: String(err) };
+}
+</script>
+</body>
+</html>

@@ -1499,3 +1499,72 @@ Verified: contract 41/41; parity PASS on all three scenarios; invariants
 21/21; verify.py PASS; no console errors; the default page looked at in a
 screenshots (2D map, town close-up, 3D view). NOT pushed (a push deploys the
 site).
+
+## 2026-12-25 — M18: Tōhoku 2011 on the real Sendai Plain (live flood, recorded ocean)
+
+- Shipped: a new page, tohoku.html (linked from the game's header). The
+  2011 wave floods the real Sendai Plain live in the browser: 40 km
+  across, 513 points (78 m cells), two simulated hours, on either of two
+  laser-survey grounds (shore ridge removed / today's rebuilt sea wall).
+  Start, Skip to minute 55, Restart, four speeds; readouts for the clock,
+  land under water and the harbour gauge; two legends; credits.
+- How the wave gets there: the browser does NOT run the ocean. The desktop
+  baked a package (data/tohoku/, 28 gzip files + manifest.json, 16.6 MB,
+  about 8.8 MB per visit) holding the grounds, the earthquake's ground
+  movement and a recording of its ocean run along the close-up's sea
+  edge. js/edge_feed.js pulls a strip along the sea edges toward that
+  recording after every step — the desktop's one-way nesting pass.
+- New files: js/tohoku_data.js (loader; refuses a file whose size or
+  SHA-256 is not the manifest's), js/edge_feed.js, js/tohoku_run.js (the
+  desktop's run_flood recipe), js/tohoku_app.js, js/tohoku_parity.js,
+  tohoku.html, tohoku_parity.html, shaders/tohoku_map.frag (display),
+  shaders/edge_feed.frag + reference_shaders/edge_feed.frag (verbatim
+  port, held to the same test as the solver shaders), .gitattributes
+  (*.gz binary).
+- Extended, not rebuilt: solver.js gained addSurfaceDisplacement() (the
+  desktop's add_surface_displacement). No physics shader changed; the
+  close-up runs with walled edges, so the outward-only edge the desktop
+  added for the ocean run is not needed here.
+- PARITY (tohoku_parity.html), both grounds PASS against the desktop
+  reference baked from the very files the page downloads:
+      ridge removed   flooded outline identical (164.28 km2), largest
+                      depth gap 6.1 mm, rel L2 at most 1.0e-6
+      today's wall    flooded outline identical (137.65 km2), largest
+                      depth gap 13.6 mm, rel L2 at most 1.9e-6
+  About 21 s per ground on this machine.
+- A CRITERION WAS ADDED because a planted bug got through. Of four bugs
+  planted in the page, the standing tolerances caught three (ocean record
+  read 10 s late; flow turned the wrong way; ground movement skipped).
+  Skipping the sea surface's extra movement passed: its effect an hour
+  later is far below 1e-4 of the water depth. The desktop also wrote down
+  the harbour gauge and three offshore probes every 30 s from the first
+  second; those must now agree within 5 mm (clean: 1.3 mm; that bug:
+  14-22 mm). Four of four are caught now. The standing tolerances were
+  not changed.
+- Decisions: the Tōhoku package is canon like the reference data — baked
+  by the desktop (tsunami_sim/tools/web_tohoku.py), never edited here;
+  tests/test_invariants.py checks every file against the manifest. The
+  map shader reads whole cells (no blending): blending a sea cell with
+  the beach cell beside it drew a false raised-sea fringe along the shore.
+- Credits: the land heights are edited GSI elevation tiles. GSI's terms
+  (tile list and content terms, read 2026-12-25) allow that with a source
+  credit and a note that the data was edited; the page shows both, taken
+  from the manifest, and an invariant test guards them.
+- Deferred (next part of this milestone): the pre-made animation of the
+  ocean crossing, the 2011 survey marks on the map, a deepest-water view,
+  place labels. Then the lesson itself.
+- Open bugs: (1) at 78 m cells today's wall is blurred lower and floods
+  138 km2 where the desktop's 39 m grid floods 106 — the page's "today's
+  wall" understates the wall (desktop KNOWN_ISSUES #23). (2) "most so
+  far" readouts are sampled four times a second, so at 300x they can miss
+  the true peak by a little. (3) Checked on one machine only; run
+  tohoku_parity.html on a Chromebook before classroom use.
+
+Verified: tohoku_parity PASS on both grounds; planted-bug check 4 of 4
+caught with a passing control; the game's parity PASS on all three
+scenarios and contract 41/41 (solver.js gained a method); invariants
+24/24; verify.py PASS; no console errors; the live page looked at in
+screenshots at 68 and 75 minutes (which is how the scale-bar stub and
+the shore fringe were found). Frame-rate and skip-ahead speed were NOT
+measured: the browser pane was in the background throughout. NOT pushed
+(a push deploys the site).

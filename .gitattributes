@@ -1,0 +1,2 @@
+# Baked data packages are raw bytes: never touch their line endings.
+*.gz binary

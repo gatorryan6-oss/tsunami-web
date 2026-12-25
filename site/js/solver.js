@@ -292,6 +292,29 @@ export class GPUNonlinearSWESolver {
         this._dtCache = null;
     }
 
+    /** Add a displacement field to the SEA SURFACE of visibly wet cells
+     *  (the desktop's add_surface_displacement): depth changes by dz where
+     *  h > SPLAT_MIN_DEPTH, the bed stays put. A one-off event, so the
+     *  readback round-trip is fine — this is not a per-frame path. */
+    addSurfaceDisplacement(dz) {
+        const n2 = this.n * this.n;
+        if (dz.length !== n2) {
+            throw new Error(`surface displacement has ${dz.length} cells, ` +
+                            `the grid has ${n2}`);
+        }
+        const s = this.readState();
+        const packed = new Float32Array(n2 * 4);
+        for (let i = 0; i < n2; i++) {
+            const h = s[i * 4];
+            packed[i * 4] = h > GPUNonlinearSWESolver.SPLAT_MIN_DEPTH
+                ? Math.max(Math.fround(h + dz[i]), 0.0) : Math.max(h, 0.0);
+            packed[i * 4 + 1] = s[i * 4 + 1];
+            packed[i * 4 + 2] = s[i * 4 + 2];
+        }
+        this._uploadTexture4(this._state[this._cur], packed);
+        this._dtCache = null;
+    }
+
     // ------------------------------------------------------------------
     // Max-depth / hazard tracking (inundation extent, peak readouts)
     // ------------------------------------------------------------------
