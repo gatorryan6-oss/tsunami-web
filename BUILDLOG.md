@@ -1568,3 +1568,24 @@ screenshots at 68 and 75 minutes (which is how the scale-bar stub and
 the shore fringe were found). Frame-rate and skip-ahead speed were NOT
 measured: the browser pane was in the background throughout. NOT pushed
 (a push deploys the site).
+
+## 2026-12-25 — M18.1: today's wall no longer blurred low
+
+- Shipped: a re-baked data/tohoku package from the desktop (its RW5a.1).
+  The "today's rebuilt sea wall" ground now carries the wall's crest
+  height taken from the desktop's 39 m ground, instead of the 78 m cell
+  average that flattened it. Flooded land on that ground: 111.6 km2
+  (was 137.7; the desktop's 39 m grid gives 106). The ridge-removed
+  ground and every shared file's meaning are unchanged; no code in this
+  repository changed.
+- Parity (tohoku_parity.html) against the new package, both PASS:
+      ridge removed   outline identical (164.28 km2), largest gap 6.1 mm
+      today's wall    outline identical (111.58 km2), largest gap 11.8 mm
+  Gauges within 0.2 mm (harbour) and 1.3 mm (offshore probes).
+- Closes open bug (1) of M18. What remains of it: 112 against 106 km2,
+  because the wall is a full 78 m cell wide here.
+- Open bugs: M18's (2) and (3) stand.
+
+Verified: tohoku_parity PASS both grounds; live page looked at on the
+walled ground at minute 75 (66 km2 under water, no console errors);
+invariants and verify.py pass. NOT pushed.
