@@ -9,7 +9,7 @@
 
 const TYPES = {
     float32: Float32Array, uint8: Uint8Array, uint16: Uint16Array,
-    uint32: Uint32Array, int16: Int16Array,
+    uint32: Uint32Array, int16: Int16Array, int8: Int8Array,
 };
 
 export const TOHOKU_BASE = "data/tohoku/";
@@ -164,4 +164,26 @@ export async function loadGround(manifest, id, base = TOHOKU_BASE) {
     ]);
     return { id, bedStart: bed.data, sea: sea.data,
              info: manifest.grounds[id] };
+}
+
+/** The film of the ocean crossing: fetched only when the visitor opens
+ *  the ocean view. `level` is [frames, n, n] whole steps of step_m, rows
+ *  south first; `bed` is the ocean map's ground in whole metres. */
+export async function loadFilm(manifest, base = TOHOKU_BASE) {
+    const info = manifest.film;
+    if (!info) throw new Error("The Tohoku package has no ocean film.");
+    const [level, bed] = await Promise.all([
+        loadArray(manifest, "film/level.i8.gz", base),
+        loadArray(manifest, "film/bed.i16.gz", base),
+    ]);
+    const want = info.frames * info.n * info.n;
+    if (level.data.length !== want) {
+        throw new Error(`The ocean film holds ${level.data.length} numbers; ` +
+                        `${info.frames} frames of ${info.n} x ${info.n} ` +
+                        `need ${want}.`);
+    }
+    if (bed.data.length !== info.bed_n * info.bed_n) {
+        throw new Error("The ocean film's land map is the wrong size.");
+    }
+    return { info, level: level.data, bed: bed.data };
 }

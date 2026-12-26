@@ -1589,3 +1589,48 @@ measured: the browser pane was in the background throughout. NOT pushed
 Verified: tohoku_parity PASS both grounds; live page looked at on the
 walled ground at minute 75 (66 km2 under water, no console errors);
 invariants and verify.py pass. NOT pushed.
+
+## 2026-12-25 — M19: Tōhoku page — ocean film, deepest water, survey marks, place names
+
+- Shipped, all on tohoku.html:
+  * Map → "Whole ocean (recorded)": the desktop's film of the wave
+    crossing 700 km of sea, 241 frames blended in time, on the SAME
+    clock as the live flood (so Start, Skip and Restart drive both). The
+    close-up is boxed; the nine 2011 buoys and gauges are dots whose
+    pop-ups give measured and model heights. 2.8 MB, fetched on first
+    use only.
+  * Map → "Deepest so far": on land the deepest the water has stood, at
+    sea the highest level reached (display samples solver.hazardTextures).
+  * "2011 survey marks": 625 marks drawn on the plain; filled once this
+    run's water has reached the mark's cell; a card counts them live
+    (582 of 625 with the ridge removed, 370 with today's wall). Pop-ups
+    give the surveyed height and the desktop run's height.
+  * "Place names": eight labels.
+- New: shaders/tohoku_film.frag (display), loadFilm() in tohoku_data.js,
+  the overlay canvas and pop-up in tohoku.html, data/tohoku/film/.
+  tohoku_map.frag gained a mode. No physics file changed.
+- Parity (tohoku_parity.html) gained a row and both grounds PASS: the
+  browser reaches exactly the marks the desktop reference reaches (582
+  and 370 of 625, 0 differ). The other rows are unchanged.
+- Decisions: the hazard count goes through getHazardFields() once a
+  second (a second readback; not every frame). Pop-up text is worded
+  when pointed at, not when drawn (a stale "not reached" was seen in
+  testing). Credits for the survey group, the buoy report and the place
+  positions come from the manifest; an invariant guards the survey
+  group's required wording.
+- New invariants: the survey credit; every Tōhoku script parses (a
+  duplicate variable name stopped the whole page during this milestone,
+  and nothing but loading it would have shown that). 26 tests.
+- Deferred: the lesson itself (step 6). A scrubber for the film without
+  running the flood.
+- Open bugs: M18's (2) most-so-far sampling and (3) one-machine parity
+  stand. The film's sea colours stop at ±6 m like the map's. Frame rate
+  still unmeasured (browser pane in the background throughout).
+
+Verified: tohoku_parity PASS both grounds with the marks row; live page
+driven through its own controls (Start, Pause, Skip, ground switch, both
+maps, both views, pop-ups on a mark and a buoy) with no console errors;
+looked at in screenshots (plain with marks and names at minute 75;
+ocean at minute 22; deepest view at minute 120; today's wall at 120);
+invariants 26/26; verify.py PASS. The survey-marks row was NOT tested
+with a planted bug. NOT pushed.

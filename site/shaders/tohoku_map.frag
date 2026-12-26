@@ -16,6 +16,8 @@ uniform sampler2D u_state;   // RGBA32F: R = water depth h
 uniform sampler2D u_sea;     // R8: 1 where the sea stood at the start
 uniform float u_range_m;     // sea anomaly shown as +- this many metres
 uniform float u_depth_m;     // flood depth at the dark end of its ramp
+uniform sampler2D u_acc;     // RGBA32F: R = deepest water, G = highest level
+uniform int u_mode;          // 0 = the water now, 1 = the most it has been
 
 in vec2 v_uv;
 out vec4 f_color;
@@ -63,7 +65,19 @@ void main() {
     float sea = texelFetch(u_sea, p, 0).r;
 
     vec3 rgb;
-    if (sea > 0.5) {
+    if (u_mode == 1) {
+        // The record so far: on land the deepest the water has stood, at
+        // sea the highest level it has reached.
+        vec4 acc = texelFetch(u_acc, p, 0);
+        if (sea > 0.5) {
+            float top = acc.g > -1.0e8 ? acc.g : bed + h;
+            rgb = anomalyColor(clamp(top / u_range_m, -1.0, 1.0));
+        } else if (acc.r > 0.02) {
+            rgb = floodColor(clamp(acc.r / u_depth_m, 0.0, 1.0));
+        } else {
+            rgb = landColor(bed);
+        }
+    } else if (sea > 0.5) {
         if (h <= 0.02) {
             // Seabed laid bare by the drawdown.
             rgb = vec3(0.50, 0.47, 0.40);

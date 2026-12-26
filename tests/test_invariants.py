@@ -351,3 +351,47 @@ def test_tohoku_page_shows_the_required_credit():
     assert 'id="creditLand"' in page and 'id="creditLandLink"' in page
     app = read(os.path.join(SITE, "js", "tohoku_app.js"))
     assert "credits.land_heights.credit" in app
+
+
+def test_tohoku_page_credits_the_survey_group():
+    """The 2011 survey data are open on condition that the group, its web
+    address and the release date are cited. The page takes the credit
+    from the manifest; this checks it names all three and is shown."""
+    import json
+    manifest_path = os.path.join(SITE, "data", "tohoku", "manifest.json")
+    if not os.path.exists(manifest_path):
+        pytest.skip("no Tohoku package yet.")
+    with open(manifest_path, encoding="utf-8") as f:
+        manifest = json.load(f)
+    if "survey" not in manifest:
+        pytest.skip("this package has no survey marks.")
+    credit = manifest["credits"]["survey"]["credit"]
+    assert "Joint Survey Group" in credit
+    assert "coastal.jp/ttjt" in credit
+    assert "20121229" in credit
+    assert 'id="creditSurvey"' in read(os.path.join(SITE, "tohoku.html"))
+    assert "credits.survey.credit" in read(
+        os.path.join(SITE, "js", "tohoku_app.js"))
+
+
+def test_tohoku_scripts_parse():
+    """A script that does not parse stops the whole page with nothing on
+    screen (a duplicate variable name did exactly that during M19). Node
+    checks each one; skipped where Node is not installed."""
+    import shutil
+    import subprocess
+    import tempfile
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is not installed; the scripts were not parsed.")
+    names = sorted(f for f in os.listdir(os.path.join(SITE, "js"))
+                   if f.startswith("tohoku_") or f == "edge_feed.js")
+    assert names, "no Tohoku scripts found"
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in names:
+            # Node only treats a file as a module if it ends in .mjs.
+            copy = os.path.join(tmp, name[:-3] + ".mjs")
+            shutil.copyfile(os.path.join(SITE, "js", name), copy)
+            done = subprocess.run([node, "--check", copy],
+                                  capture_output=True, text=True)
+            assert done.returncode == 0, f"{name}: {done.stderr.strip()}"

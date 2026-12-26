@@ -179,6 +179,22 @@ export async function runGroundParity(gl, shaders, manifest, shared, id, onProgr
             && info.port_cell !== null;
         const maxPass = maxDepth.relLinf <= TOL.relLinf
             && maxDepth.relL2Wet <= TOL.relL2Wet;
+        // The 2011 survey marks: the browser must reach exactly the
+        // marks the desktop reference reached (the page's rule: deepest
+        // water on land beyond the flooded threshold, in the mark's cell).
+        const cells = manifest.survey.cell;
+        const markRef = info.survey_reference.model_m;
+        let reached = 0, wrong = 0;
+        for (let k = 0; k < cells.length; k++) {
+            const c = cells[k][0] * n + cells[k][1];
+            const here = !run.sea[c] && fields.depth[c] > run.floodedM;
+            if (here) reached += 1;
+            if (here !== (markRef[k] !== null)) wrong += 1;
+        }
+        const marks = { total: cells.length, reached,
+                        refReached: info.survey_reference.reached, wrong,
+                        pass: wrong === 0 && cells.length > 0
+                            && reached === info.survey_reference.reached };
         return {
             id, snapshots, maxDepth: { ...maxDepth, pass: maxPass }, extent,
             series: { floodGapKm2: floodGap, portGapM: portGap, timeGapS: timeGap,
@@ -186,9 +202,10 @@ export async function runGroundParity(gl, shaders, manifest, shared, id, onProgr
                       pass: seriesPass,
                       peakFloodedKm2: Math.max(...series.flooded),
                       refPeakFloodedKm2: Math.max(...ref.flooded_km2) },
+            marks,
             feedUploads: run.feeder.uploads,
             pass: snapshots.every(s => s.pass) && maxPass && extent.pass
-                && seriesPass,
+                && seriesPass && marks.pass,
         };
     } finally {
         run.release();

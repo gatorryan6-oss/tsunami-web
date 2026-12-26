@@ -86,6 +86,11 @@ function groundTable(r) {
         ${e2(t.timeGapS)} s (flooded land within
         ${t.floodGapKm2.toFixed(3)} km²)</td>
       <td class="${cls(t.pass)}">${t.pass ? "PASS" : "FAIL"}</td></tr>
+    <tr><td>2011 survey marks</td>
+      <td colspan="3" style="text-align:left">reached ${r.marks.reached}
+        of ${r.marks.total}; the desktop reached ${r.marks.refReached};
+        ${r.marks.wrong} marks differ</td>
+      <td class="${cls(r.marks.pass)}">${r.marks.pass ? "PASS" : "FAIL"}</td></tr>
   </table>`;
 }
 
